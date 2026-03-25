@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Three-Agent System</title>
+  <style>
+    body { font-family: system-ui; max-width: 800px; margin: 40px auto; padding: 0 20px; }
+    .form-group { margin-bottom: 20px; }
+    label { display: block; font-weight: bold; margin-bottom: 5px; }
+    textarea, input { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    button { background: #0070f3; color: white; border: none; padding: 10px 20px; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #ccc; }
+    #result { margin-top: 30px; }
+    #spec, #code { background: #f5f5f5; padding: 15px; border-radius: 4px; white-space: pre-wrap; overflow-x: auto; }
+    .rank-item { padding: 10px; border-bottom: 1px solid #eee; }
+    .loading { color: #666; }
+    .error { color: #d32f2f; background: #ffebee; padding: 10px; border-radius: 4px; }
+    .success { color: #2e7d32; background: #e8f5e9; padding: 10px; border-radius: 4px; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <h1>Three-Agent System</h1>
+
+  <div class="form-group">
+    <label>Requirement:</label>
+    <textarea id="requirement" rows="3" placeholder="e.g., Add user login form with email and password"></textarea>
+  </div>
+
+  <div class="form-group">
+    <label>Project Path:</label>
+    <input type="text" id="projectPath" value="./" placeholder="e.g., ./my-project">
+  </div>
+
+  <div class="form-group">
+    <label>Parallel Generators:</label>
+    <input type="number" id="parallel" value="1" min="1" max="10">
+  </div>
+
+  <div class="form-group">
+    <label>
+      <input type="checkbox" id="evaluate"> Enable Evaluation
+    </label>
+  </div>
+
+  <button id="submit" onclick="submit()">Generate</button>
+
+  <div id="result"></div>
+
+  <script>
+    async function submit() {
+      const btn = document.getElementById('submit');
+      const result = document.getElementById('result');
+
+      btn.disabled = true;
+      result.innerHTML = '<p class="loading">Processing...</p>';
+
+      const body = {
+        requirement: document.getElementById('requirement').value,
+        projectPath: document.getElementById('projectPath').value || './',
+        parallel: parseInt(document.getElementById('parallel').value) || 1,
+        evaluate: document.getElementById('evaluate').checked
+      };
+
+      if (!body.requirement.trim()) {
+        result.innerHTML = '<p class="error">Requirement is required</p>';
+        btn.disabled = false;
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+
+        const data = await res.json();
+
+        if (!res.ok) {
+          result.innerHTML = `<p class="error">Error: ${data.error || 'Unknown error'}</p>`;
+          btn.disabled = false;
+          return;
+        }
+
+        let html = `<p class="success">Generated ${data.results.length} version(s) - Correlation ID: ${data.correlationId}</p>`;
+
+        if (data.rankings && data.rankings.length > 0) {
+          html += '<h3>Rankings</h3>';
+          data.rankings.forEach((r, i) => {
+            html += `<div class="rank-item">
+              #${i+1} ${r.instanceId}: ${r.overall}/100
+              <br><small>Functionality: ${r.scores.functionality} | Quality: ${r.scores.codeQuality} | Security: ${r.scores.security}</small>
+            </div>`;
+          });
+        }
+
+        // Show spec summary
+        if (data.spec) {
+          html += '<h3>SPEC Summary</h3>';
+          html += `<div id="spec">${data.spec.summary || 'No summary available'}
+
+Components: ${data.spec.components ? data.spec.components.length : 0}
+${data.spec.components ? data.spec.components.map(c => `- ${c.name}: ${c.description}`).join('\n') : ''}</div>`;
+        }
+
+        result.innerHTML = html;
+      } catch (e) {
+        result.innerHTML = `<p class="error">Error: ${e.message}</p>`;
+      }
+
+      btn.disabled = false;
+    }
+  </script>
+</body>
+</html>
